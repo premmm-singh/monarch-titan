@@ -1,0 +1,577 @@
+import { useState, useEffect, useRef } from "react";
+
+/* ─── GSAP + ScrollTrigger dynamic loader ──────────────────────────────────── */
+function useGSAP(cb, deps = []) {
+    useEffect(() => {
+        const load = (cb) => {
+            if (window.gsap && window.ScrollTrigger) {
+                window.gsap.registerPlugin(window.ScrollTrigger);
+                cb(window.gsap, window.ScrollTrigger);
+                return;
+            }
+            const s1 = document.createElement("script");
+            s1.src = "https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js";
+            s1.onload = () => {
+                const s2 = document.createElement("script");
+                s2.src = "https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js";
+                s2.onload = () => {
+                    window.gsap.registerPlugin(window.ScrollTrigger);
+                    cb(window.gsap, window.ScrollTrigger);
+                };
+                document.head.appendChild(s2);
+            };
+            document.head.appendChild(s1);
+        };
+        load(cb);
+    }, deps);
+}
+
+/* ─── TITAN DATA ────────────────────────────────────────────────────────────── */
+const IMG = (id, w = 900, h = 510) => `https://picsum.photos/id/${id}/${w}/${h}`;
+
+const titans = [
+    {
+        id: 1, name: "GODZILLA", designation: "Titan Alpha — Apex Predator",
+        image: "/godzilla.webp", fallback: "linear-gradient(135deg,#021a18,#04403a,#010f0e)",
+        color: "#00E5FF", height: "120m", origin: "Ancient Pacific Ocean", threat: "ALPHA",
+        description: "The King of the Monsters. An ancient apex predator existing for millions of years, Godzilla is Earth's natural defense mechanism against rogue Titans. Absorbing and emitting nuclear energy, his atomic breath can incinerate virtually anything in its path. Discovered by Monarch in 1954, he reawakened to restore balance to the natural order.",
+        abilities: ["Atomic Breath", "Nuclear Pulse", "Amphibious", "Rapid Regeneration", "Radiation Absorption"], status: "ACTIVE"
+    },
+    {
+        id: 2, name: "KONG", designation: "Titan — Protector of Hollow Earth",
+        image: "/kong.webp", fallback: "linear-gradient(135deg,#0d0020,#2e0860,#0d0020)",
+        color: "#C084FC", height: "103m", origin: "Skull Island / Hollow Earth", threat: "ALPHA",
+        description: "Last surviving member of the ancient Kong species and protector of the Hollow Earth. Possessing human-like intelligence and emotional depth, Kong wields an axe forged from a dorsal plate of a Godzilla ancestor. Unlike most Titans, Kong forms bonds with humans and actively chooses to protect them.",
+        abilities: ["Superhuman Strength", "Combat Intelligence", "Axe Wielding", "Hollow Earth Mastery", "Adaptive Learning"], status: "ACTIVE"
+    },
+    {
+        id: 3, name: "MOTHRA", designation: "Titan — Queen of the Monsters",
+        image: "/mothra.webp", fallback: "linear-gradient(135deg,#1a1200,#4a3400,#1a1200)",
+        color: "#FCD34D", height: "Wingspan 244m", origin: "Yunnan, China", threat: "BETA",
+        description: "An ancient divine moth Titan revered across civilizations as a goddess and protector. Mothra's bioluminescent wings emit blinding light pulses, and she maintains a unique symbiotic bond with Godzilla. Benevolent in nature but ferocious in defense, she can transfer her essence through rebirth via her egg.",
+        abilities: ["Bioluminescent Wings", "Divine Silk Spray", "Spiritual Rebirth", "EMP Blast", "Psychic Bond"], status: "DORMANT"
+    },
+    {
+        id: 4, name: "KING GHIDORAH", designation: "Titan — Planetary Destroyer",
+        image: "/ghidorah.jpg", fallback: "linear-gradient(135deg,#1a1500,#453800,#1a1500)",
+        color: "#FBBF24", height: "158m", origin: "Extraterrestrial", threat: "OMEGA",
+        description: "A three-headed golden dragon of alien origin known as 'Monster Zero'. Ghidorah is a planetary destroyer that travels world to world consuming all life. His gravity beams can level mountain ranges, and his regenerative abilities make him nearly impossible to kill. He sought to terraform Earth into his preferred environment.",
+        abilities: ["Gravity Beams", "Anti-Gravity Levitation", "Electromagnetic Storms", "Rapid Regeneration", "Psychic Override"], status: "DECEASED"
+    },
+    {
+        id: 5, name: "RODAN", designation: "Titan — Fire Demon",
+        image: "/rodan.png", fallback: "linear-gradient(135deg,#1e0500,#4a1000,#1e0500)",
+        color: "#F97316", height: "154m", origin: "Isla de Mara, Mexico", threat: "BETA",
+        description: "An ancient Titan of fire who slumbered inside a volcano for eons. Rodan's wingspan creates supersonic shockwaves capable of leveling cities without direct contact. Born of volcanic geology, he is largely fireproof. Though immensely powerful, Rodan aligns with whoever demonstrates dominance among Titans.",
+        abilities: ["Supersonic Flight", "Wing Shockwaves", "Heat Immunity", "Volcanic Thermals", "Armored Hide"], status: "ACTIVE"
+    },
+    {
+        id: 6, name: "SCYLLA", designation: "Titan — Cephalopod Anomaly",
+        image: "/scylla.jpg", fallback: "linear-gradient(135deg,#001520,#003050,#001520)",
+        color: "#06B6D4", height: "91m", origin: "Gulf of Mexico", threat: "BETA",
+        description: "A massive spider-crab Titan with elongated tentacles and cephalopod-inspired biology. Scylla can drain entire aquifers, pulling massive quantities of water for unknown biological processes. Her multi-jointed limbs allow rapid traversal across any terrain, and her bioluminescent carapace pulses with cold electric light.",
+        abilities: ["Aquifer Drainage", "Multi-limb Mobility", "Deep Sea Adaptation", "Tentacle Combat", "Bioluminescent Camouflage"], status: "DORMANT"
+    },
+    {
+        id: 7, name: "BEHEMOTH", designation: "Titan — Mammoth Colossus",
+        image: "/behemoth.jpg", fallback: "linear-gradient(135deg,#061406,#0e3010,#061406)",
+        color: "#4ADE80", height: "85m", origin: "Amazon Rainforest, Brazil", threat: "GAMMA",
+        description: "A massive mammoth-like Titan with enormous mineral-absorbing tusks. Behemoth's passage through a region triggers accelerated plant growth, effectively terraforming the landscape. Found deep in the Amazon, he serves a crucial ecological role — his presence actively restores devastated ecosystems to flourishing natural states.",
+        abilities: ["Ecological Terraforming", "Mineral Absorption", "Seismic Stomps", "Tusk Destruction", "Flora Generation"], status: "DORMANT"
+    },
+    {
+        id: 8, name: "METHUSELAH", designation: "Titan — Living Mountain",
+        image: "/Methuselah.webp", fallback: "linear-gradient(135deg,#0e0a04,#241c08,#0e0a04)",
+        color: "#A78BFA", height: "142m", origin: "Munich, Germany", threat: "GAMMA",
+        description: "One of the oldest known Titans — dormant so long that entire mountain ranges formed over his body. When Ghidorah broadcast his dominance signal, Methuselah awakened and shook off centuries of accumulated geology. His rocky exterior makes him nearly impervious to conventional weaponry of any scale.",
+        abilities: ["Geological Camouflage", "Mountain-class Armor", "Seismic Shockwaves", "Boulder Projectiles", "Ancient Endurance"], status: "DORMANT"
+    },
+    {
+        id: 9, name: "TIAMAT", designation: "Titan — Ancient Sea Serpent",
+        image: "/Tiamat.png", fallback: "linear-gradient(135deg,#000a24,#001c52,#000a24)",
+        color: "#38BDF8", height: "Unknown", origin: "Arctic / Hollow Earth", threat: "ALPHA",
+        description: "A serpentine aquatic Titan of immense power, Tiamat occupied a Hollow Earth energy source before Godzilla forcibly evicted her to claim his throne. Named after the ancient Babylonian primordial goddess of the salt sea, she is a formidable combatant even against an Alpha Titan.",
+        abilities: ["Hydrodynamic Speed", "Venom Breath", "Abyssal Pressure Resistance", "Electro-perception", "Coil Crush"], status: "ACTIVE"
+    },
+    {
+        id: 10, name: "SHIMO", designation: "Titan — Glacial Apex",
+        image: "/shimo.jpg", fallback: "linear-gradient(135deg,#020810,#071630,#020810)",
+        color: "#BAE6FD", height: "163m", origin: "Hollow Earth", threat: "APEX",
+        description: "An ancient glacial Titan of catastrophic power, Shimo was enslaved by the Skar King through the Frozen Lightning crystal. Capable of flash-freezing entire regions, her frost breath can encase any Titan in permafrost within seconds. Once liberated, she is among the most powerful forces ever recorded.",
+        abilities: ["Absolute Zero Breath", "Cryogenic Aura", "Ice Crystal Control", "Glacial Armor", "Freeze Ray"], status: "ACTIVE"
+    },
+    {
+        id: 11, name: "SKAR KING", designation: "Titan — Simian Warlord",
+        image: "/scar king.webp", fallback: "linear-gradient(135deg,#140304,#340808,#140304)",
+        color: "#F87171", height: "112m", origin: "Hollow Earth", threat: "APEX",
+        description: "Tyrannical ruler of a vast Kong-species empire deep in the Hollow Earth. The Skar King enslaved his own kind through fear and brutality, wielding a razor spine whip with lethal precision. He controlled Shimo through the Frozen Lightning shard and sought surface-world conquest. Cunning, manipulative, and merciless.",
+        abilities: ["Spine Whip Mastery", "Tactical Genius", "Kong-level Strength", "Shimo Domination", "Warhorde Command"], status: "DECEASED"
+    },
+    {
+        id: 12, name: "WARBAT", designation: "Titan — Hollow Earth Aerial Serpent",
+        image: "/warbat.webp", fallback: "linear-gradient(135deg,#070414,#130832,#070414)",
+        color: "#818CF8", height: "46m", origin: "Hollow Earth", threat: "DELTA",
+        description: "Cobra-like flying Titans native to the Hollow Earth with large membranous wings and paralytic venom. Warbats travel in bonded pairs and are ferociously territorial ambush predators. Their aerial agility combined with crushing coiling strength makes them apex threats in the Hollow Earth's upper cavern zones.",
+        abilities: ["Paralytic Venom", "Constrictor Coiling", "Aerial Agility", "Echolocation", "Pack Hunting"], status: "UNKNOWN"
+    },
+    {
+        id: 13, name: "DOUG", designation: "Titan — Subterranean Skulker",
+        image: "/doug.jpg", fallback: "linear-gradient(135deg,#0c0702,#1e1200,#0c0702)",
+        color: "#D97706", height: "30m", origin: "Skull Island", threat: "GAMMA",
+        description: "Nicknamed 'Doug' by exasperated Monarch field personnel on Skull Island, this subterranean Titan was accidentally unearthed during a drilling operation. A mole-like creature built for underground tunneling, Doug's encounter with Kong became something of a legend among Monarch staff — though not for impressive reasons.",
+        abilities: ["Rapid Tunneling", "Subterranean Navigation", "Seismic Sensing", "Reinforced Skull", "Burrowing Sprint"], status: "ACTIVE"
+    },
+    {
+        id: 14, name: "FROST VARK", designation: "Titan — Arctic Burrower",
+        image: "/Frost_Vark.webp", fallback: "linear-gradient(135deg,#030912,#071a26,#030912)",
+        color: "#67E8F9", height: "35m", origin: "Arctic Region", threat: "DELTA",
+        description: "An aardvark-like Titan adapted to extreme Arctic conditions. The Frost Vark can burrow through permafrost and glacier ice at remarkable speeds, leaving tunnels that destabilize Arctic terrain for miles. Its tough hide resists extreme cold, and it communicates through subsonic vibrations detectable across entire ice shelves.",
+        abilities: ["Ice Tunneling", "Cryo Resistance", "Subsonic Communication", "Permafrost Navigation", "Armored Plating"], status: "DORMANT"
+    },
+    {
+        id: 15, name: "ABADDON", designation: "Titan — Deep Earth Destroyer",
+        image: "/abaddon.jpg", fallback: "linear-gradient(135deg,#090210,#160520,#090210)",
+        color: "#E879F9", height: "97m", origin: "Unknown — Deep Earth", threat: "BETA",
+        description: "Named after the biblical destroyer from the abyss, Abaddon is a massive creature of deep-earth origin catalogued in Monarch's restricted archives. Responding to Ghidorah's worldwide dominance call, Abaddon was among the Titans that caused widespread devastation. Its precise biology remains one of Monarch's highest-classified mysteries.",
+        abilities: ["Subterranean Travel", "Mass Terrain Destruction", "Seismic Anomaly", "Chemical Exudate", "Carapace Armor"], status: "DORMANT"
+    },
+    {
+        id: 16, name: "ENDOSWARMERS", designation: "Titan Swarm — Hive Organism",
+        image: "/Endoswarmer.webp", fallback: "linear-gradient(135deg,#060902,#101804,#060902)",
+        color: "#BEF264", height: "3–5m per unit", origin: "Hollow Earth", threat: "GAMMA",
+        description: "A Hollow Earth species operating as a devastating superorganism collective. Individual Endoswarmers are insectoid and manageable — in the thousands they become a unified overwhelming force. Swarm intelligence allows complex coordinated ambushes, and their dense chitinous exoskeletons can deflect heavy weapons fire.",
+        abilities: ["Swarm Intelligence", "Overwhelming Numbers", "Chitin Armor", "Coordinated Assault", "Biological Acid"], status: "ACTIVE"
+    },
+];
+
+const threatColors = {
+    OMEGA: "#FF0040", APEX: "#FF4500", ALPHA: "#00E5FF",
+    BETA: "#C084FC", GAMMA: "#4ADE80", DELTA: "#FCD34D",
+};
+
+/* ─── PARTICLE CANVAS ──────────────────────────────────────────────────────── */
+function Particles() {
+    const ref = useRef(null);
+    useEffect(() => {
+        const c = ref.current, ctx = c.getContext("2d");
+        let id;
+        const pts = [];
+        const resize = () => { c.width = window.innerWidth; c.height = window.innerHeight; };
+        resize(); window.addEventListener("resize", resize);
+        for (let i = 0; i < 90; i++) pts.push({
+            x: Math.random() * c.width, y: Math.random() * c.height,
+            vx: (Math.random() - .5) * .22, vy: (Math.random() - .5) * .22,
+            r: Math.random() * 1.1 + .2, o: Math.random() * .35 + .05,
+            col: ["#7C3AED", "#06B6D4", "#A78BFA", "#38BDF8", "#C084FC"][Math.floor(Math.random() * 5)],
+        });
+        const draw = () => {
+            ctx.clearRect(0, 0, c.width, c.height);
+            pts.forEach(p => {
+                p.x += p.vx; p.y += p.vy;
+                if (p.x < 0) p.x = c.width; if (p.x > c.width) p.x = 0;
+                if (p.y < 0) p.y = c.height; if (p.y > c.height) p.y = 0;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = p.col; ctx.globalAlpha = p.o; ctx.fill(); ctx.globalAlpha = 1;
+            });
+            id = requestAnimationFrame(draw);
+        };
+        draw();
+        return () => { cancelAnimationFrame(id); window.removeEventListener("resize", resize); };
+    }, []);
+    return <canvas ref={ref} style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0, opacity: .3 }} />;
+}
+
+/* ─── NAV ──────────────────────────────────────────────────────────────────── */
+function NavLink({ label, onClick }) {
+    const [h, setH] = useState(false);
+    return (
+        <div onClick={onClick} onMouseEnter={() => setH(true)} onMouseLeave={() => setH(false)}
+            style={{ cursor: "pointer", position: "relative", paddingBottom: "4px", fontFamily: "'Bebas Neue',sans-serif", fontSize: "12px", letterSpacing: "3px", color: h ? "#A78BFA" : "#4B5563", transition: "color .25s" }}>
+            {label}
+            <div style={{ position: "absolute", bottom: 0, left: 0, height: "1px", background: "linear-gradient(to right,#7C3AED,#C084FC)", width: h ? "100%" : "0", transition: "width .3s ease" }} />
+        </div>
+    );
+}
+
+function Nav({ scrollTo }) {
+    const ref = useRef(null);
+    useGSAP(g => { g.fromTo(ref.current, { opacity: 0, y: -24 }, { opacity: 1, y: 0, duration: .9, ease: "power3.out", delay: .2 }); });
+    return (
+        <nav ref={ref} style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, padding: "13px 52px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "rgba(4,5,13,0.92)", backdropFilter: "blur(28px)", borderBottom: "1px solid rgba(124,58,237,0.1)" }}>
+            <div onClick={() => scrollTo("home")} style={{ cursor: "pointer", fontFamily: "'Bebas Neue',sans-serif", fontSize: "19px", letterSpacing: "6px", color: "#E5E7EB" }}>
+                <span style={{ color: "#7C3AED" }}>◈ </span>MONARCH
+            </div>
+            <div style={{ display: "flex", gap: "38px" }}>
+                {[{ l: "HOME", id: "home" }, { l: "DATABASE", id: "database" }, { l: "TITANS", id: "titans" }, { l: "ABOUT", id: "about" }].map(n => (
+                    <NavLink key={n.id} label={n.l} onClick={() => scrollTo(n.id)} />
+                ))}
+            </div>
+            <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "3px", color: "#1F2937", padding: "4px 10px", border: "1px solid #1a1f30" }}>CLASSIFIED</div>
+        </nav>
+    );
+}
+
+/* ─── HERO ──────────────────────────────────────────────────────────────────── */
+function Hero({ scrollTo }) {
+    const heroRef = useRef(null);
+    const titleRef = useRef(null);
+    const subRef = useRef(null);
+    const badgeRef = useRef(null);
+    const cueRef = useRef(null);
+    const vOverlay = useRef(null);
+    const videoRef = useRef(null);
+    const [muted, setMuted] = useState(true);
+
+    const toggleSound = () => {
+        if (!videoRef.current) return;
+        const newMuted = !muted;
+        videoRef.current.muted = newMuted;
+        if (!newMuted) videoRef.current.play();
+        setMuted(newMuted);
+    };
+
+    useGSAP((gsap, ST) => {
+        // entrance
+        const tl = gsap.timeline({ defaults: { ease: "power4.out" } });
+        tl.fromTo(badgeRef.current, { opacity: 0, y: -28 }, { opacity: 1, y: 0, duration: 1 }, ".3")
+            .fromTo(titleRef.current, { opacity: 0, y: 70, scale: .93 }, { opacity: 1, y: 0, scale: 1, duration: 1.5 }, "-.6")
+            .fromTo(subRef.current, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 1 }, "-.8")
+            .fromTo(cueRef.current, { opacity: 0 }, { opacity: 1, duration: .8 }, "+=.3");
+
+        // parallax
+        gsap.to(vOverlay.current, {
+            opacity: .9, ease: "none",
+            scrollTrigger: { trigger: heroRef.current, start: "top top", end: "80% top", scrub: 1 }
+        });
+    });
+
+    return (
+        <section id="home" ref={heroRef} style={{ position: "relative", height: "100vh", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", zIndex: 1 }}>
+
+            {/* LOOPING VIDEO — replace src with your own .mp4 */}
+            <video
+                ref={videoRef}
+                autoPlay
+                muted
+                loop
+                playsInline
+                style={{
+                    position: "absolute", inset: 0, width: "100%", height: "100%",
+                    objectFit: "cover",
+                    opacity: .55,
+                    zIndex: 0,
+                    filter: "brightness(.55) saturate(.65) hue-rotate(195deg)"
+                }}
+            >
+                <source src="/burning-godzilla.mp4" type="video/mp4" />
+                <source src="/burning-godzilla.mp4" type="video/mp4" />
+            </video>
+
+            {/* ── Sound Toggle Button ── */}
+            <button
+                onClick={toggleSound}
+                style={{
+                    position: "absolute",
+                    bottom: "32px",
+                    right: "32px",
+                    zIndex: 20,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    padding: "10px 18px",
+                    background: "rgba(4,5,13,0.75)",
+                    border: `1px solid ${muted ? "rgba(124,58,237,0.35)" : "#7C3AED"}`,
+                    borderRadius: "2px",
+                    cursor: "pointer",
+                    backdropFilter: "blur(12px)",
+                    transition: "all .3s ease",
+                    outline: "none",
+                }}
+                onMouseEnter={e => e.currentTarget.style.borderColor = "#A78BFA"}
+                onMouseLeave={e => e.currentTarget.style.borderColor = muted ? "rgba(124,58,237,0.35)" : "#7C3AED"}
+            >
+                {/* Speaker icon SVG */}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    {muted ? (
+                        <>
+                            <path d="M11 5L6 9H2v6h4l5 4V5z" stroke="#A78BFA" strokeWidth="1.5" strokeLinejoin="round" />
+                            <line x1="23" y1="9" x2="17" y2="15" stroke="#F87171" strokeWidth="1.5" strokeLinecap="round" />
+                            <line x1="17" y1="9" x2="23" y2="15" stroke="#F87171" strokeWidth="1.5" strokeLinecap="round" />
+                        </>
+                    ) : (
+                        <>
+                            <path d="M11 5L6 9H2v6h4l5 4V5z" stroke="#4ADE80" strokeWidth="1.5" strokeLinejoin="round" />
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" stroke="#4ADE80" strokeWidth="1.5" strokeLinecap="round" />
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" stroke="#4ADE80" strokeWidth="1.5" strokeLinecap="round" />
+                        </>
+                    )}
+                </svg>
+                <span style={{
+                    fontFamily: "'Bebas Neue',sans-serif",
+                    fontSize: "11px",
+                    letterSpacing: "3px",
+                    color: muted ? "#6B7280" : "#4ADE80",
+                    transition: "color .3s",
+                }}>
+                    {muted ? "SOUND OFF" : "SOUND ON"}
+                </span>
+            </button>
+
+            {/* video scroll-out overlay */}
+            <div ref={vOverlay} style={{ position: "absolute", inset: 0, background: "#040510", zIndex: 1, opacity: .1, pointerEvents: "none" }} />
+
+            {/* top & bottom gradient vignette */}
+            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#040510 0%,transparent 22%,transparent 72%,#040510 100%)", zIndex: 2, pointerEvents: "none" }} />
+            {/* aurora blob */}
+            <div style={{ position: "absolute", width: "950px", height: "950px", background: "radial-gradient(ellipse,#7C3AED16 0%,#4c1d9508 28%,transparent 65%)", top: "50%", left: "50%", transform: "translate(-50%,-50%)", borderRadius: "50%", pointerEvents: "none", zIndex: 3 }} />
+            <div style={{ position: "absolute", width: "600px", height: "260px", background: "radial-gradient(ellipse,#06B6D412 0%,transparent 70%)", bottom: "14%", right: "4%", borderRadius: "50%", pointerEvents: "none", zIndex: 3 }} />
+            {/* grid */}
+            <div style={{ position: "absolute", inset: 0, backgroundImage: "linear-gradient(rgba(124,58,237,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(124,58,237,.03) 1px,transparent 1px)", backgroundSize: "72px 72px", pointerEvents: "none", zIndex: 3 }} />
+
+            {/* content */}
+            <div style={{ position: "relative", zIndex: 5, textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center" }}>
+                {/* Monarch emblem */}
+                <div ref={badgeRef} style={{ opacity: 0, marginBottom: "24px", willChange: "transform" }}>
+                    <svg width="54" height="54" viewBox="0 0 60 60">
+                        <polygon points="30,4 56,50 4,50" fill="none" stroke="#7C3AED" strokeWidth="1.4" />
+                        <polygon points="30,14 46,44 14,44" fill="none" stroke="#A78BFA" strokeWidth=".7" opacity=".4" />
+                        <circle cx="30" cy="32" r="5" fill="#C084FC" opacity=".85" />
+                        <circle cx="30" cy="32" r="10" fill="none" stroke="#8B5CF6" strokeWidth=".5" opacity=".35" />
+                    </svg>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "6px", color: "#6D28D9", marginTop: "7px", opacity: .9 }}>MONARCH SCIENCE DIVISION</div>
+                </div>
+
+                <h1 ref={titleRef} style={{ opacity: 0, fontFamily: "'Bebas Neue',sans-serif", fontSize: "clamp(72px,12vw,160px)", letterSpacing: "10px", color: "transparent", backgroundImage: "linear-gradient(135deg,#C9D1D9 0%,#A78BFA 35%,#C084FC 60%,#D8B4FE 80%,#E5E7EB 100%)", backgroundClip: "text", WebkitBackgroundClip: "text", margin: 0, lineHeight: 1.05, paddingBottom: "4px", willChange: "transform", isolation: "isolate" }}>
+                    TITANS
+                </h1>
+
+                <div ref={subRef} style={{ opacity: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: "14px", marginTop: "22px", willChange: "transform", isolation: "isolate" }}>
+                    <div style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "clamp(13px,1.8vw,18px)", letterSpacing: "8px", color: "#6B7280", fontWeight: 300 }}>LEGACY OF MONSTERS</div>
+                    <div style={{ width: "110px", height: "1px", background: "linear-gradient(to right,transparent,#7C3AED,transparent)" }} />
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "5px", color: "#374151" }}>{titans.length} CLASSIFIED TITANS — LEVEL 5 ACCESS REQUIRED</div>
+                </div>
+
+                <div ref={cueRef} style={{ opacity: 0, marginTop: "54px", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", cursor: "pointer", willChange: "transform", isolation: "isolate" }} onClick={() => scrollTo("database")}>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "9px", letterSpacing: "4px", color: "#1F2937" }}>SCROLL TO ACCESS DATABASE</div>
+                    <div style={{ width: "1px", height: "46px", background: "linear-gradient(to bottom,#7C3AED,transparent)", animation: "pulseBar 2.2s ease-in-out infinite" }} />
+                </div>
+            </div>
+        </section>
+    );
+}
+
+/* ─── STATS BAR ─────────────────────────────────────────────────────────────── */
+function StatsBar() {
+    const ref = useRef(null);
+    useGSAP((g, ST) => {
+        g.fromTo([...ref.current.querySelectorAll(".stat")],
+            { opacity: 0, y: 32 }, {
+            opacity: 1, y: 0, stagger: .1, duration: .8, ease: "power3.out",
+            scrollTrigger: { trigger: ref.current, start: "top 88%", toggleActions: "play none none reverse" }
+        });
+    });
+    return (
+        <div ref={ref} id="database" style={{ position: "relative", zIndex: 1, padding: "52px 48px", background: "rgba(4,5,13,.94)", borderTop: "1px solid rgba(124,58,237,.1)", borderBottom: "1px solid rgba(124,58,237,.1)", display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "56px", backdropFilter: "blur(24px)" }}>
+            {[{ n: "16", l: "CATALOGUED TITANS" }, { n: "7", l: "ALPHA-CLASS THREATS" }, { n: "4", l: "OMEGA EVENTS" }, { n: "1954", l: "MONARCH FOUNDED" }, { n: "∞", l: "THREAT POTENTIAL" }].map(s => (
+                <div key={s.l} className="stat" style={{ textAlign: "center", opacity: 0 }}>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "48px", letterSpacing: "3px", color: "#8B5CF6", lineHeight: 1 }}>{s.n}</div>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "9px", letterSpacing: "3px", color: "#374151", marginTop: "5px" }}>{s.l}</div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/* ─── SECTION HEADER ─────────────────────────────────────────────────────────── */
+function SectionHeader() {
+    const ref = useRef(null);
+    useGSAP((g, ST) => {
+        g.fromTo(ref.current, { opacity: 0, y: 36 }, {
+            opacity: 1, y: 0, duration: .9, ease: "power3.out",
+            scrollTrigger: { trigger: ref.current, start: "top 86%" }
+        });
+    });
+    return (
+        <div ref={ref} style={{ position: "relative", zIndex: 1, padding: "72px 80px 28px", opacity: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "22px", marginBottom: "14px" }}>
+                <div style={{ flex: 1, height: "1px", background: "linear-gradient(to right,transparent,rgba(124,58,237,.3))" }} />
+                <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "11px", letterSpacing: "6px", color: "#7C3AED", whiteSpace: "nowrap" }}>TITAN CLASSIFICATION DATABASE</div>
+                <div style={{ flex: 1, height: "1px", background: "linear-gradient(to left,transparent,rgba(124,58,237,.3))" }} />
+            </div>
+            <div style={{ textAlign: "center", fontFamily: "'Bebas Neue',sans-serif", fontSize: "8px", letterSpacing: "4px", color: "#1F2937" }}>ACCESS LEVEL 5 CLEARANCE REQUIRED — ALL FILES CLASSIFIED</div>
+        </div>
+    );
+}
+
+/* ─── TITAN CARD ─────────────────────────────────────────────────────────────── */
+function TitanCard({ titan, index }) {
+    const card = useRef(null);
+    const img = useRef(null);
+    const [hov, setHov] = useState(false);
+    const even = index % 2 === 0;
+
+    useGSAP((g, ST) => {
+        g.fromTo(card.current,
+            { opacity: 0, x: even ? -90 : 90, scale: .95 },
+            {
+                opacity: 1, x: 0, scale: 1, duration: 1.15, ease: "power4.out",
+                scrollTrigger: { trigger: card.current, start: "top 90%", toggleActions: "play none none reverse" }
+            });
+        // parallax on the image
+        g.to(img.current, {
+            y: -50, ease: "none",
+            scrollTrigger: { trigger: card.current, start: "top bottom", end: "bottom top", scrub: 1.4 }
+        });
+    });
+
+    const statusColor = titan.status === "ACTIVE" ? "#4ADE80" : titan.status === "DECEASED" ? "#EF4444" : "#374151";
+
+    return (
+        <div ref={card} style={{ display: "flex", flexDirection: even ? "row" : "row-reverse", opacity: 0, position: "relative", zIndex: 1, borderBottom: "1px solid rgba(124,58,237,.05)" }}>
+
+            {/* ── Image Panel ── */}
+            <div onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}
+                style={{ flex: "0 0 44%", position: "relative", overflow: "hidden", height: "510px", cursor: "crosshair" }}>
+                {/* base gradient */}
+                <div style={{ position: "absolute", inset: 0, background: titan.fallback, zIndex: 1 }} />
+                {/* photo */}
+                <img ref={img} src={titan.image} alt={titan.name}
+                    onError={e => { e.currentTarget.style.display = "none"; }}
+                    style={{ position: "absolute", inset: "-15%", width: "130%", height: "130%", objectFit: "cover", opacity: hov ? .65 : .48, transform: hov ? "scale(1.05)" : "scale(1)", transition: "transform .9s cubic-bezier(.16,1,.3,1), opacity .6s", filter: "saturate(.45) brightness(.6)", zIndex: 2 }} />
+                {/* side fade */}
+                <div style={{ position: "absolute", inset: 0, background: even ? "linear-gradient(to right,transparent 20%,#040510 85%)" : "linear-gradient(to left,transparent 20%,#040510 85%)", zIndex: 3 }} />
+                {/* top/bottom */}
+                <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom,#040510 0%,transparent 15%,transparent 75%,#040510 100%)", zIndex: 3 }} />
+                {/* scanlines */}
+                <div style={{ position: "absolute", inset: 0, background: "repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,.07) 3px,rgba(0,0,0,.07) 4px)", zIndex: 5, opacity: hov ? 0 : .65, transition: "opacity .5s", pointerEvents: "none" }} />
+                {/* hover color glow */}
+                <div style={{ position: "absolute", inset: 0, boxShadow: hov ? `inset 0 0 100px ${titan.color}18` : "none", zIndex: 6, transition: "box-shadow .5s" }} />
+                {/* colour tint */}
+                <div style={{ position: "absolute", inset: 0, background: `radial-gradient(ellipse at center,${titan.color}08 0%,transparent 65%)`, zIndex: 4, pointerEvents: "none" }} />
+                {/* index watermark */}
+                <div style={{ position: "absolute", bottom: "-30px", [even ? "left" : "right"]: "-8px", fontSize: "230px", fontFamily: "'Bebas Neue',sans-serif", color: "rgba(255,255,255,.018)", fontWeight: 900, letterSpacing: "-16px", zIndex: 4, pointerEvents: "none", userSelect: "none", lineHeight: 1 }}>
+                    {String(index + 1).padStart(2, "0")}
+                </div>
+                {/* status */}
+                <div style={{ position: "absolute", top: "18px", [even ? "left" : "right"]: "18px", zIndex: 10, padding: "4px 12px", border: `1px solid ${statusColor}`, color: statusColor, fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "3px", background: "rgba(4,5,13,.85)", backdropFilter: "blur(10px)" }}>
+                    {titan.status === "ACTIVE" ? "●" : titan.status === "DECEASED" ? "✕" : "◌"} {titan.status}
+                </div>
+                {/* threat */}
+                <div style={{ position: "absolute", bottom: "18px", [even ? "left" : "right"]: "18px", zIndex: 10, display: "flex", flexDirection: "column", alignItems: even ? "flex-start" : "flex-end", gap: "2px" }}>
+                    <span style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "8px", letterSpacing: "3px", color: "#1F2937" }}>THREAT LEVEL</span>
+                    <span style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "22px", letterSpacing: "5px", color: threatColors[titan.threat] || "#fff", textShadow: `0 0 22px ${threatColors[titan.threat]}90` }}>{titan.threat}</span>
+                </div>
+            </div>
+
+            {/* ── Content Panel ── */}
+            <div style={{ flex: 1, padding: "52px 58px", background: "linear-gradient(150deg,#070916 0%,#040510 100%)", [even ? "borderLeft" : "borderRight"]: `1px solid ${titan.color}12`, display: "flex", flexDirection: "column", justifyContent: "center", position: "relative", overflow: "hidden" }}>
+                {/* glow bg */}
+                <div style={{ position: "absolute", width: "500px", height: "500px", borderRadius: "50%", background: `radial-gradient(circle,${titan.color}06 0%,transparent 65%)`, top: "50%", [even ? "left" : "right"]: "-180px", transform: "translateY(-50%)", pointerEvents: "none" }} />
+                {/* corner ticks */}
+                {[{ top: "12px" }, { bottom: "12px" }].map((pos, i) => (
+                    <div key={i} style={{ position: "absolute", ...pos, [even ? "right" : "left"]: "12px", width: "24px", height: "24px", [i === 0 ? "borderTop" : "borderBottom"]: `1px solid ${titan.color}28`, [even ? "borderRight" : "borderLeft"]: `1px solid ${titan.color}28` }} />
+                ))}
+
+                <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "9px", letterSpacing: "4px", color: titan.color, opacity: .65, marginBottom: "9px" }}>{titan.designation}</div>
+                <h2 style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "clamp(48px,5.2vw,82px)", letterSpacing: "5px", color: "#D1D5DB", margin: "0 0 4px", lineHeight: .86, textShadow: `0 0 70px ${titan.color}28` }}>{titan.name}</h2>
+                <div style={{ width: "66px", height: "2px", background: `linear-gradient(to right,${titan.color},transparent)`, margin: "16px 0" }} />
+
+                <div style={{ display: "flex", gap: "34px", marginBottom: "20px", flexWrap: "wrap" }}>
+                    {[{ l: "HEIGHT", v: titan.height }, { l: "ORIGIN", v: titan.origin }].map(s => (
+                        <div key={s.l}>
+                            <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "8px", letterSpacing: "3px", color: "#1F2937", marginBottom: "2px" }}>{s.l}</div>
+                            <div style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "13px", color: "#6B7280", fontWeight: 500 }}>{s.v}</div>
+                        </div>
+                    ))}
+                </div>
+
+                <p style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "13.5px", lineHeight: "1.82", color: "#4B5563", margin: "0 0 24px", maxWidth: "460px" }}>{titan.description}</p>
+
+                <div>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "8px", letterSpacing: "4px", color: "#1F2937", marginBottom: "9px" }}>CLASSIFIED ABILITIES</div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {titan.abilities.map(a => (
+                            <span key={a} style={{ padding: "3px 10px", border: `1px solid ${titan.color}30`, fontFamily: "'Exo 2',sans-serif", fontSize: "10px", letterSpacing: ".5px", color: titan.color, background: `${titan.color}07` }}>{a}</span>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/* ─── ABOUT ──────────────────────────────────────────────────────────────────── */
+function About() {
+    const ref = useRef(null);
+    useGSAP((g, ST) => {
+        g.fromTo(ref.current.querySelectorAll(".ai"),
+            { opacity: 0, y: 50 }, {
+            opacity: 1, y: 0, stagger: .14, duration: .95, ease: "power3.out",
+            scrollTrigger: { trigger: ref.current, start: "top 80%" }
+        });
+    });
+    return (
+        <section id="about" ref={ref}
+            style={{ padding: "96px 80px", position: "relative", background: "linear-gradient(135deg,rgba(109,40,217,.04) 0%,transparent 50%,rgba(6,182,212,.025) 100%)", borderTop: "1px solid rgba(124,58,237,.07)" }}>
+            <div className="ai" style={{ opacity: 0, textAlign: "center", marginBottom: "60px" }}>
+                <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "6px", color: "#7C3AED", marginBottom: "10px" }}>ABOUT MONARCH</div>
+                <h2 style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "clamp(40px,5.5vw,68px)", letterSpacing: "6px", color: "#D1D5DB", marginBottom: "18px" }}>WE STUDY THE UNKNOWN</h2>
+                <p style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "15px", lineHeight: "1.85", color: "#374151", maxWidth: "580px", margin: "0 auto" }}>
+                    Founded in 1954 following the first confirmed Titan sighting, Monarch is a classified multi-national organization dedicated to the discovery, classification, and study of Massive Unidentified Terrestrial Organisms. Our mission: understand Titans before they end us.
+                </p>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: "2px" }}>
+                {[{ t: "DISCOVERY", d: "Locate and catalogue Titan emergence sites across all biomes and geological formations worldwide." }, { t: "CONTAINMENT", d: "Develop protocols to minimize Titan-to-human contact and mitigate urban destruction events." }, { t: "CO-EXISTENCE", d: "Research pathways for humanity and Titans to share the planet without mutual annihilation." }].map(c => (
+                    <div key={c.t} className="ai" style={{ opacity: 0, padding: "38px", background: "rgba(4,5,13,.9)", border: "1px solid rgba(124,58,237,.08)", position: "relative", overflow: "hidden" }}>
+                        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "2px", background: "linear-gradient(to right,#7C3AED,transparent)" }} />
+                        <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "10px", letterSpacing: "5px", color: "#7C3AED", marginBottom: "12px" }}>{c.t}</div>
+                        <p style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "13.5px", lineHeight: "1.78", color: "#374151" }}>{c.d}</p>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+/* ─── APP ────────────────────────────────────────────────────────────────────── */
+export default function App() {
+    const scrollTo = (id) => {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    return (
+        <>
+            <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Exo+2:wght@300;400;500;600&display=swap');
+        *{box-sizing:border-box;margin:0;padding:0;}
+        html{scroll-behavior:smooth;}
+        ::-webkit-scrollbar{width:4px;}
+        ::-webkit-scrollbar-track{background:#030408;}
+        ::-webkit-scrollbar-thumb{background:#6D28D9;border-radius:2px;}
+        body{background:#040510;overflow-x:hidden;}
+        @keyframes pulseBar{0%,100%{opacity:1;}50%{opacity:.25;}}
+      `}</style>
+
+            <div style={{ background: "linear-gradient(180deg,#040510 0%,#060818 50%,#040510 100%)", minHeight: "100vh", position: "relative" }}>
+                <Particles />
+                <Nav scrollTo={scrollTo} />
+                <Hero scrollTo={scrollTo} />
+                <StatsBar />
+                <SectionHeader />
+                <section id="titans" style={{ position: "relative", zIndex: 1 }}>
+                    {titans.map((t, i) => <TitanCard key={t.id} titan={t} index={i} />)}
+                </section>
+                <About />
+                <footer style={{ position: "relative", zIndex: 1, padding: "44px 80px", textAlign: "center", borderTop: "1px solid rgba(124,58,237,.07)", background: "rgba(4,5,13,.98)" }}>
+                    <svg width="28" height="28" viewBox="0 0 60 60" style={{ opacity: .3, marginBottom: "12px" }}>
+                        <polygon points="30,4 56,50 4,50" fill="none" stroke="#7C3AED" strokeWidth="1.5" />
+                        <circle cx="30" cy="32" r="4" fill="#8B5CF6" opacity=".8" />
+                    </svg>
+                    <div style={{ fontFamily: "'Bebas Neue',sans-serif", fontSize: "9px", letterSpacing: "4px", color: "#111827" }}>MONARCH SCIENCE DIVISION — ALL TITAN DATA CLASSIFIED — UNAUTHORIZED ACCESS IS A FEDERAL OFFENSE</div>
+                    <div style={{ fontFamily: "'Exo 2',sans-serif", fontSize: "11px", color: "#0d111e", marginTop: "7px" }}>© MONARCH 2024 · TITAN DATABASE v4.7.2 · FOR OFFICIAL USE ONLY</div>
+                </footer>
+            </div>
+        </>
+    );
+}
